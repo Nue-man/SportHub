@@ -70,6 +70,26 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Invoice details }
+  /internal/plans/validate:
+    post:
+      summary: Validate monthly plan and activity quota (INTERNAL_SERVICE only)
+      responses:
+        "200": { description: Selection validated }
+        "403": { description: INTERNAL_SERVICE role required }
+  /internal/invoices:
+    get:
+      summary: List invoices for reporting (INTERNAL_SERVICE only)
+      responses:
+        "200": { description: Paginated invoice list }
+        "403": { description: INTERNAL_SERVICE role required }
+  /internal/invoices/{id}/payable:
+    get:
+      summary: Minimal payable amount for payment-adapter (INTERNAL_SERVICE only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Amount, currency, memberId, membershipId, status }
+        "403": { description: INTERNAL_SERVICE role required }
   /internal/invoices/{id}/purchase-details:
     get:
       summary: Authoritative purchase details incl. selectedActivities (INTERNAL_SERVICE only)

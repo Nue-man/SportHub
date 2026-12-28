@@ -129,6 +129,20 @@ paths:
         "403": { description: ADMIN or RECEPTIONIST required }
         "429": { description: Rate limit exceeded }
         "503": { description: Lifecycle service unavailable (fail closed) }
+  /internal/members:
+    get:
+      summary: List members for reporting (INTERNAL_SERVICE only)
+      responses:
+        "200": { description: Paginated member list }
+        "403": { description: INTERNAL_SERVICE role required }
+  /internal/members/{id}:
+    get:
+      summary: Internal member lookup (INTERNAL_SERVICE only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Minimal member summary incl. keycloakUserId }
+        "403": { description: INTERNAL_SERVICE role required }
 components:
   securitySchemes:
     bearerAuth:
