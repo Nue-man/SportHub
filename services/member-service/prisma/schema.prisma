@@ -1,0 +1,57 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Member {
+  id             String         @id @default(uuid()) @db.Uuid
+  keycloakUserId String         @unique @map("keycloak_user_id")
+  memberNumber   String         @unique @map("member_number")
+  email          String         @unique
+  createdAt      DateTime       @default(now()) @map("created_at")
+  profile        MemberProfile?
+  qrTokens       QrToken[]
+
+  @@map("members")
+}
+
+model MemberProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  memberId         String   @unique @map("member_id") @db.Uuid
+  fullName         String   @map("full_name")
+  phone            String?
+  emergencyContact String?  @map("emergency_contact")
+  address          String?
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  member           Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@map("member_profiles")
+}
+
+// Dual QR storage:
+// - tokenHash (SHA-256): used for verification lookups (never decrypts during scan).
+// - encryptedToken (AES-256-GCM + unique 12-byte IV + 16-byte auth tag):
+//   decrypted strictly for GET /members/me/qr when active and not revoked.
+//   Encryption key lives ONLY in env var QR_ENCRYPTION_KEY.
+//   Raw QR tokens are never logged.
+model QrToken {
+  id                String    @id @default(uuid()) @db.Uuid
+  memberId          String    @map("member_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  encryptedToken    String    @map("encrypted_token")
+  encryptionIv      String    @map("encryption_iv")
+  encryptionAuthTag String    @map("encryption_auth_tag")
+  isActive          Boolean   @default(true) @map("is_active")
+  issuedAt          DateTime  @default(now()) @map("issued_at")
+  revokedAt         DateTime? @map("revoked_at")
+  revokedBy         String?   @map("revoked_by")
+  revocationReason  String?   @map("revocation_reason")
+  member            Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, isActive])
+  @@map("qr_tokens")
+}

@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ApplicationStatus {
+  PENDING_APPROVAL
+  REJECTED
+  APPROVED
+}
+
+enum MembershipStatus {
+  PENDING_APPROVAL
+  REJECTED
+  AWAITING_PAYMENT
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  TERMINATED
+}
+
+enum PeriodType {
+  INITIAL
+  RENEWAL
+}
+
+enum ExitRequestStatus {
+  EXIT_PENDING
+  EXIT_APPROVED
+  EXIT_REJECTED
+}
+
+model MembershipApplication {
+  id                 String            @id @default(uuid()) @db.Uuid
+  memberId           String            @map("member_id") @db.Uuid
+  planId             String            @map("plan_id") @db.Uuid
+  selectedActivities Json              @map("selected_activities")
+  status             ApplicationStatus @default(PENDING_APPROVAL)
+  approvedBy         String?           @map("approved_by")
+  approvedAt         DateTime?         @map("approved_at")
+  rejectionReason    String?           @map("rejection_reason")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@map("membership_applications")
+}
+
+// Minimal who/when audit only: approved, suspended, terminated.
+// On termination, remaining paid time is forfeited unless refunded manually by an Admin.
+model Membership {
+  id                   String                @id @default(uuid()) @db.Uuid
+  memberId             String                @unique @map("member_id") @db.Uuid
+  status               MembershipStatus      @default(PENDING_APPROVAL)
+  currentPeriodId      String?               @map("current_period_id") @db.Uuid
+  approvedBy           String?               @map("approved_by")
+  approvedAt           DateTime?             @map("approved_at")
+  suspendedBy          String?               @map("suspended_by")
+  suspendedAt          DateTime?             @map("suspended_at")
+  suspensionReason     String?               @map("suspension_reason")
+  terminatedBy         String?               @map("terminated_by")
+  terminatedAt         DateTime?             @map("terminated_at")
+  terminationReason    String?               @map("termination_reason")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
+  createdAt            DateTime              @default(now()) @map("created_at")
+  periods              MembershipPeriod[]
+  exitRequests         ExitRequest[]
+  reminderDispatchLogs ReminderDispatchLog[]
+
+  @@index([status])
+  @@map("memberships")
+}
+
+// Monthly only (30-day period). Renewal allowed from 7 days before expiry or after expiry.
+model MembershipPeriod {
+  id                 String     @id @default(uuid()) @db.Uuid
+  membershipId       String     @map("membership_id") @db.Uuid
+  planId             String     @map("plan_id") @db.Uuid
+  periodType         PeriodType @map("period_type")
+  selectedActivities Json       @map("selected_activities")
+  startDate          DateTime   @map("start_date")
+  expiryDate         DateTime   @map("expiry_date")
+  sourcePaymentId    String?    @map("source_payment_id") @db.Uuid
+  createdAt          DateTime   @default(now()) @map("created_at")
+  membership         Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId, expiryDate])
+  @@map("membership_periods")
+}
+
+model ExitRequest {
+  id           String            @id @default(uuid()) @db.Uuid
+  membershipId String            @map("membership_id") @db.Uuid
+  status       ExitRequestStatus @default(EXIT_PENDING)
+  reason       String
+  decidedBy    String?           @map("decided_by")
+  decidedAt    DateTime?         @map("decided_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  membership   Membership        @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@map("exit_requests")
+}
+
+model IdempotencyKey {
+  key            String   @id
+  membershipId   String   @map("membership_id") @db.Uuid
+  resultPeriodId String   @map("result_period_id") @db.Uuid
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("idempotency_keys")
+}
+
+// Owned by Lifecycle (authoritative owner of expiry dates) so Notification stays pure/reusable.
+model ReminderDispatchLog {
+  id               String     @id @default(uuid()) @db.Uuid
+  membershipId     String     @map("membership_id") @db.Uuid
+  daysBefore       Int        @map("days_before") // 7, 3, or 0
+  targetExpiryDate DateTime   @map("target_expiry_date") @db.Date
+  sentAt           DateTime   @default(now()) @map("sent_at")
+  membership       Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, daysBefore, targetExpiryDate])
+  @@map("reminder_dispatch_logs")
+}

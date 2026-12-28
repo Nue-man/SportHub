@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ExportFormat {
+  PDF
+  XLSX
+}
+
+model ReportSnapshot {
+  id         String   @id @default(uuid()) @db.Uuid
+  reportType String   @map("report_type")
+  dataJson   Json     @map("data_json")
+  isStale    Boolean  @default(false) @map("is_stale")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@index([reportType, syncedAt])
+  @@map("report_snapshots")
+}
+
+model ExportJob {
+  id          String       @id @default(uuid()) @db.Uuid
+  requestedBy String       @map("requested_by")
+  reportType  String       @map("report_type")
+  format      ExportFormat
+  filtersJson Json         @map("filters_json")
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  @@map("export_jobs")
+}

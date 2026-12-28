@@ -1,0 +1,54 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum NotificationChannel {
+  EMAIL
+  IN_APP
+}
+
+enum DeliveryStatus {
+  SENT
+  FAILED
+}
+
+model Notification {
+  id               String              @id @default(uuid()) @db.Uuid
+  recipientUserId  String              @map("recipient_user_id")
+  recipientEmail   String              @map("recipient_email")
+  channel          NotificationChannel
+  eventType        String              @map("event_type")
+  subject          String
+  body             String
+  readAt           DateTime?           @map("read_at")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  deliveryAttempts DeliveryAttempt[]
+
+  @@index([recipientUserId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationTemplate {
+  code      String   @id
+  subject   String
+  body      String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("notification_templates")
+}
+
+model DeliveryAttempt {
+  id             String         @id @default(uuid()) @db.Uuid
+  notificationId String         @map("notification_id") @db.Uuid
+  status         DeliveryStatus
+  error          String?
+  attemptedAt    DateTime       @default(now()) @map("attempted_at")
+  notification   Notification   @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@map("delivery_attempts")
+}

@@ -1,0 +1,137 @@
+openapi: 3.1.0
+info:
+  title: SportHub C1 — Member Registration & Profile Management API
+  version: 2.0.0
+  description: >
+    Owns member records, profiles, and opaque CSPRNG QR tokens (token_hash SHA-256 +
+    AES-256-GCM encrypted_token using env QR_ENCRYPTION_KEY). Raw tokens are never logged.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: API Gateway
+  - url: http://localhost:3001
+    description: Direct service (internal)
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      summary: Health check
+      responses:
+        "200":
+          description: Service is healthy
+  /members:
+    post:
+      summary: Register a member (self or receptionist-assisted)
+      description: Roles ADMIN, RECEPTIONIST, or MEMBER (self).
+      responses:
+        "201": { description: Member created }
+    get:
+      summary: Search/list members (ADMIN, RECEPTIONIST)
+      responses:
+        "200": { description: Member list }
+  /members/me:
+    get:
+      summary: Get current authenticated member profile
+      responses:
+        "200": { description: Member profile }
+    patch:
+      summary: Update current member profile
+      responses:
+        "200": { description: Updated profile }
+  /members/me/qr:
+    get:
+      summary: Retrieve current member's active QR token (any logged-in device)
+      description: >
+        Decrypts encrypted_token in memory using AES-256-GCM (QR_ENCRYPTION_KEY).
+        Returns Cache-Control: no-store. Refuses to return revoked tokens.
+        Token remains unchanged across renewals.
+      responses:
+        "200":
+          description: Active QR token returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  issuedAt: { type: string, format: date-time }
+        "404": { description: No active QR token or token was revoked }
+  /members/{id}:
+    get:
+      summary: Get member by ID (ADMIN, RECEPTIONIST, or owner MEMBER)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Member record }
+  /members/{id}/qr/generate:
+    post:
+      summary: Generate initial QR token for a member
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "201": { description: QR token generated (token_hash + AES-256-GCM copy stored) }
+  /members/{id}/qr/regenerate:
+    post:
+      summary: Regenerate QR token (invalidates prior token and issues new one)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Prior token deactivated; new QR token returned }
+  /members/{id}/qr/revoke:
+    post:
+      summary: Revoke a member's QR token (ADMIN only, mandatory reason)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5 }
+      responses:
+        "200": { description: QR token revoked; cannot be displayed or verified }
+        "403": { description: ADMIN role required }
+  /members/qr/verify:
+    post:
+      summary: Verify scanned QR token against live Lifecycle status & activity (ADMIN, RECEPTIONIST)
+      description: >
+        Rate-limited (30 req/min). Fails closed (503) if lifecycle-service is unavailable.
+        Returns NOT_ACTIVE for PENDING_APPROVAL, AWAITING_PAYMENT, and REJECTED members.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, activityCode]
+              properties:
+                token: { type: string }
+                activityCode:
+                  type: string
+                  enum: [FOOTBALL, BASKETBALL, SWIMMING, GYM, TENNIS]
+      responses:
+        "200":
+          description: Verification outcome (7 values)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  outcome:
+                    type: string
+                    enum: [VALID, NOT_ACTIVE, INVALID, EXPIRED, SUSPENDED, TERMINATED, ACTIVITY_NOT_ALLOWED]
+                  memberId: { type: string, format: uuid, nullable: true }
+                  activityCode: { type: string }
+        "403": { description: ADMIN or RECEPTIONIST required }
+        "429": { description: Rate limit exceeded }
+        "503": { description: Lifecycle service unavailable (fail closed) }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

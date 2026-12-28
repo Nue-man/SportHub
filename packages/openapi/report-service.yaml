@@ -1,0 +1,63 @@
+openapi: 3.1.0
+info:
+  title: SportHub C6 — Report Management API
+  version: 2.0.0
+  description: >
+    ADMIN-only reporting component aggregating C1–C4 read APIs via REST into cached snapshots
+    and exporting filtered PDF and Excel (.xlsx) reports. No dashboard UI endpoints.
+servers:
+  - url: http://localhost:8080/api/v1
+  - url: http://localhost:3006
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      responses:
+        "200": { description: Service is healthy }
+  /reports/memberships:
+    get:
+      summary: Filtered membership report (ADMIN only)
+      responses:
+        "200": { description: Membership report }
+  /reports/plans:
+    get:
+      summary: Monthly membership plan & activity breakdown report (ADMIN only)
+      responses:
+        "200": { description: Plan report }
+  /reports/payments:
+    get:
+      summary: Financial payment & revenue report (ADMIN only)
+      responses:
+        "200": { description: Financial report }
+        "403": { description: ADMIN role required }
+  /reports/renewals:
+    get:
+      summary: Renewal report (ADMIN only)
+      responses:
+        "200": { description: Renewal report }
+  /reports/registrations:
+    get:
+      summary: Registration report (ADMIN only)
+      responses:
+        "200": { description: Registration report }
+  /reports/export:
+    get:
+      summary: Export filtered report to PDF or Excel (.xlsx) (ADMIN only)
+      parameters:
+        - { name: type, in: query, required: true, schema: { type: string, enum: [memberships, plans, payments, renewals, registrations] } }
+        - { name: format, in: query, required: true, schema: { type: string, enum: [pdf, xlsx] } }
+      responses:
+        "200": { description: Binary PDF or XLSX stream }
+  /admin/reports/refresh:
+    post:
+      summary: Trigger fresh snapshot sync from C1–C4 (ADMIN only)
+      responses:
+        "200": { description: Sync summary }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

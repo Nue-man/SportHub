@@ -1,0 +1,312 @@
+name: sporthub
+
+services:
+  # ============================================================
+  # Shared Infrastructure (no inter-service dependency loops)
+  # ============================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: sporthub-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_admin}
+      MEMBER_DB_PASSWORD: ${MEMBER_DB_PASSWORD:-change_me_member_db}
+      LIFECYCLE_DB_PASSWORD: ${LIFECYCLE_DB_PASSWORD:-change_me_lifecycle_db}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:-change_me_billing_db}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-change_me_payment_db}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-change_me_notification_db}
+      REPORT_DB_PASSWORD: ${REPORT_DB_PASSWORD:-change_me_report_db}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-change_me_keycloak_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-dbs.sh:/docker-entrypoint-initdb.d/01-init-dbs.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - sporthub-net
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: sporthub-keycloak
+    command: ["start-dev", "--import-realm", "--health-enabled=true"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak_user
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-change_me_keycloak_db}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-change_me_keycloak_admin}
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./keycloak/sporthub-realm.json:/opt/keycloak/data/import/sporthub-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'UP' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks:
+      - sporthub-net
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: sporthub-mailpit
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sporthub-net
+
+  # ============================================================
+  # 6 Independently Deployable Student-Owned Components
+  # NOTE: depends_on is strictly limited to postgres, keycloak,
+  # and mailpit (notification-service only) to prevent cycles.
+  # ============================================================
+  member-service:
+    build:
+      context: ../services/member-service
+    image: sporthub/member-service:latest
+    container_name: sporthub-member-service
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      SERVICE_NAME: member-service
+      DATABASE_URL: postgresql://member_user:${MEMBER_DB_PASSWORD:-change_me_member_db}@postgres:5432/sporthub_member?schema=public
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/${KEYCLOAK_REALM:-sporthub}
+      KEYCLOAK_TOKEN_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/token
+      KEYCLOAK_CLIENT_ID: sporthub-member-client
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_MEMBER_CLIENT_SECRET:-dev-member-client-secret}
+      LIFECYCLE_SERVICE_URL: http://lifecycle-service:3002
+      NOTIFICATION_SERVICE_URL: http://notification-service:3005
+      QR_ENCRYPTION_KEY: ${QR_ENCRYPTION_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sporthub-net
+
+  lifecycle-service:
+    build:
+      context: ../services/lifecycle-service
+    image: sporthub/lifecycle-service:latest
+    container_name: sporthub-lifecycle-service
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      SERVICE_NAME: lifecycle-service
+      DATABASE_URL: postgresql://lifecycle_user:${LIFECYCLE_DB_PASSWORD:-change_me_lifecycle_db}@postgres:5432/sporthub_lifecycle?schema=public
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/${KEYCLOAK_REALM:-sporthub}
+      KEYCLOAK_TOKEN_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/token
+      KEYCLOAK_CLIENT_ID: sporthub-lifecycle-client
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_LIFECYCLE_CLIENT_SECRET:-dev-lifecycle-client-secret}
+      MEMBER_SERVICE_URL: http://member-service:3001
+      BILLING_SERVICE_URL: http://billing-service:3003
+      NOTIFICATION_SERVICE_URL: http://notification-service:3005
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3002/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sporthub-net
+
+  billing-service:
+    build:
+      context: ../services/billing-service
+    image: sporthub/billing-service:latest
+    container_name: sporthub-billing-service
+    environment:
+      NODE_ENV: production
+      PORT: 3003
+      SERVICE_NAME: billing-service
+      DATABASE_URL: postgresql://billing_user:${BILLING_DB_PASSWORD:-change_me_billing_db}@postgres:5432/sporthub_billing?schema=public
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/${KEYCLOAK_REALM:-sporthub}
+      KEYCLOAK_TOKEN_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/token
+      KEYCLOAK_CLIENT_ID: sporthub-billing-client
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_BILLING_CLIENT_SECRET:-dev-billing-client-secret}
+      LIFECYCLE_SERVICE_URL: http://lifecycle-service:3002
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3003/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sporthub-net
+
+  payment-adapter:
+    build:
+      context: ../services/payment-adapter
+    image: sporthub/payment-adapter:latest
+    container_name: sporthub-payment-adapter
+    environment:
+      NODE_ENV: production
+      PORT: 3004
+      SERVICE_NAME: payment-adapter
+      DATABASE_URL: postgresql://payment_user:${PAYMENT_DB_PASSWORD:-change_me_payment_db}@postgres:5432/sporthub_payment?schema=public
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/${KEYCLOAK_REALM:-sporthub}
+      KEYCLOAK_TOKEN_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/token
+      KEYCLOAK_CLIENT_ID: sporthub-payment-client
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_PAYMENT_CLIENT_SECRET:-dev-payment-client-secret}
+      LIFECYCLE_SERVICE_URL: http://lifecycle-service:3002
+      BILLING_SERVICE_URL: http://billing-service:3003
+      NOTIFICATION_SERVICE_URL: http://notification-service:3005
+      CHAPA_BASE_URL: ${CHAPA_BASE_URL:-https://api.chapa.co}
+      CHAPA_SECRET_KEY: ${CHAPA_SECRET_KEY:-}
+      CHAPA_WEBHOOK_SECRET: ${CHAPA_WEBHOOK_SECRET:-}
+      CHAPA_CALLBACK_URL: ${CHAPA_CALLBACK_URL:-http://localhost:8080/api/v1/payments/webhooks/chapa}
+      CHAPA_RETURN_URL: ${CHAPA_RETURN_URL:-http://localhost:3000/payments/return}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3004/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sporthub-net
+
+  notification-service:
+    build:
+      context: ../services/notification-service
+    image: sporthub/notification-service:latest
+    container_name: sporthub-notification-service
+    environment:
+      NODE_ENV: production
+      PORT: 3005
+      SERVICE_NAME: notification-service
+      DATABASE_URL: postgresql://notification_user:${NOTIFICATION_DB_PASSWORD:-change_me_notification_db}@postgres:5432/sporthub_notification?schema=public
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/${KEYCLOAK_REALM:-sporthub}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-noreply@sporthub.local}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3005/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sporthub-net
+
+  report-service:
+    build:
+      context: ../services/report-service
+    image: sporthub/report-service:latest
+    container_name: sporthub-report-service
+    environment:
+      NODE_ENV: production
+      PORT: 3006
+      SERVICE_NAME: report-service
+      DATABASE_URL: postgresql://report_user:${REPORT_DB_PASSWORD:-change_me_report_db}@postgres:5432/sporthub_report?schema=public
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/${KEYCLOAK_REALM:-sporthub}
+      KEYCLOAK_TOKEN_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-sporthub}/protocol/openid-connect/token
+      KEYCLOAK_CLIENT_ID: sporthub-report-client
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_REPORT_CLIENT_SECRET:-dev-report-client-secret}
+      MEMBER_SERVICE_URL: http://member-service:3001
+      LIFECYCLE_SERVICE_URL: http://lifecycle-service:3002
+      BILLING_SERVICE_URL: http://billing-service:3003
+      PAYMENT_SERVICE_URL: http://payment-adapter:3004
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3006/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sporthub-net
+
+  # ============================================================
+  # Edge Gateway & Frontend
+  # ============================================================
+  api-gateway:
+    image: nginx:1.27-alpine
+    container_name: sporthub-api-gateway
+    ports:
+      - "${API_GATEWAY_PORT:-8080}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sporthub-net
+
+  web-portal:
+    build:
+      context: ../apps/web-portal
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api/v1}
+        VITE_KEYCLOAK_URL: ${VITE_KEYCLOAK_URL:-http://localhost:8180}
+        VITE_KEYCLOAK_REALM: ${VITE_KEYCLOAK_REALM:-sporthub}
+        VITE_KEYCLOAK_CLIENT_ID: ${VITE_KEYCLOAK_CLIENT_ID:-sporthub-web}
+    image: sporthub/web-portal:latest
+    container_name: sporthub-web-portal
+    ports:
+      - "${WEB_PORTAL_PORT:-3000}:80"
+    depends_on:
+      api-gateway:
+        condition: service_started
+    networks:
+      - sporthub-net
+
+volumes:
+  pgdata:
+
+networks:
+  sporthub-net:
+    driver: bridge

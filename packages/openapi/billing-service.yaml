@@ -1,0 +1,115 @@
+openapi: 3.1.0
+info:
+  title: SportHub C3 — Membership Plans & Billing API
+  version: 2.0.0
+  description: >
+    Owns activities (Football, Basketball, Swimming, Gym, Tennis), monthly plans (Basic=1,
+    Standard=3, Premium=5), configurable monthly prices, and monthly invoices (INITIAL, RENEWAL)
+    including selectedActivities. No annual plans, no upgrades, no future-period arrangements.
+servers:
+  - url: http://localhost:8080/api/v1
+  - url: http://localhost:3003
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      responses:
+        "200": { description: Service is healthy }
+  /activities:
+    get:
+      security: []
+      summary: List supported sport activities
+      responses:
+        "200": { description: 5 activities }
+  /plans:
+    get:
+      security: []
+      summary: List monthly membership plans and configurable prices
+      responses:
+        "200": { description: Basic, Standard, Premium monthly plans }
+  /plans/{id}:
+    patch:
+      summary: Update monthly plan pricing/details (ADMIN only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Plan updated }
+  /invoices:
+    post:
+      summary: Create monthly invoice (stores selectedActivities snapshot for INITIAL or RENEWAL)
+      description: >
+        For RENEWAL, checks lifecycle-service that expiry is <= 7 days away or already passed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [memberId, membershipId, planId, purpose, selectedActivities]
+              properties:
+                memberId: { type: string, format: uuid }
+                membershipId: { type: string, format: uuid }
+                planId: { type: string, format: uuid }
+                purpose: { type: string, enum: [INITIAL, RENEWAL] }
+                selectedActivities:
+                  type: array
+                  items: { type: string }
+      responses:
+        "201": { description: Invoice created }
+        "409": { description: Renewal window not open (>7 days before expiry) }
+    get:
+      summary: List invoices (ADMIN all; MEMBER own)
+      responses:
+        "200": { description: Invoice list }
+  /invoices/{id}:
+    get:
+      summary: Get invoice by ID
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Invoice details }
+  /internal/invoices/{id}/purchase-details:
+    get:
+      summary: Authoritative purchase details incl. selectedActivities (INTERNAL_SERVICE only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Purchase details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoiceId: { type: string, format: uuid }
+                  membershipId: { type: string, format: uuid }
+                  planId: { type: string, format: uuid }
+                  purpose: { type: string, enum: [INITIAL, RENEWAL] }
+                  selectedActivities: { type: array, items: { type: string } }
+        "403": { description: INTERNAL_SERVICE role required }
+  /internal/invoices/{id}/mark-paid:
+    post:
+      summary: Idempotently mark invoice PAID and record linked_period_id (INTERNAL_SERVICE only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentId, periodId]
+              properties:
+                paymentId: { type: string, format: uuid }
+                periodId: { type: string, format: uuid }
+      responses:
+        "200": { description: Invoice marked PAID }
+        "403": { description: INTERNAL_SERVICE role required }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

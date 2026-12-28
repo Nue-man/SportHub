@@ -1,0 +1,197 @@
+{
+  "realm": "sporthub",
+  "displayName": "SportHub Multi-Sport Academy & Club",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      {
+        "name": "ADMIN",
+        "description": "Full administrative access: approvals, plans/prices, suspension, termination, exit decisions, QR revocation, financial reports, activation reconciliation."
+      },
+      {
+        "name": "RECEPTIONIST",
+        "description": "Front-desk access: assisted registration, member lookup, plan/payment assistance, QR verification."
+      },
+      {
+        "name": "MEMBER",
+        "description": "Self-service member access: profile, plan/activity selection, payment, QR view/regenerate, renewal, upgrade, exit request, notifications."
+      },
+      {
+        "name": "INTERNAL_SERVICE",
+        "description": "Machine-to-machine role granted to confidential OAuth2 client-credentials clients for /internal/* REST endpoints."
+      }
+    ]
+  },
+  "defaultRoles": ["MEMBER"],
+  "clients": [
+    {
+      "clientId": "sporthub-web",
+      "name": "SportHub Web Portal",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "sporthub-member-client",
+      "name": "C1 member-service S2S client",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "dev-member-client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "sporthub-lifecycle-client",
+      "name": "C2 lifecycle-service S2S client",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "dev-lifecycle-client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "sporthub-billing-client",
+      "name": "C3 billing-service S2S client",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "dev-billing-client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "sporthub-payment-client",
+      "name": "C4 payment-adapter S2S client",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "dev-payment-client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "sporthub-report-client",
+      "name": "C6 report-service S2S client",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "dev-report-client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-sporthub-member-client",
+      "enabled": true,
+      "serviceAccountClientId": "sporthub-member-client",
+      "realmRoles": ["INTERNAL_SERVICE"]
+    },
+    {
+      "username": "service-account-sporthub-lifecycle-client",
+      "enabled": true,
+      "serviceAccountClientId": "sporthub-lifecycle-client",
+      "realmRoles": ["INTERNAL_SERVICE"]
+    },
+    {
+      "username": "service-account-sporthub-billing-client",
+      "enabled": true,
+      "serviceAccountClientId": "sporthub-billing-client",
+      "realmRoles": ["INTERNAL_SERVICE"]
+    },
+    {
+      "username": "service-account-sporthub-payment-client",
+      "enabled": true,
+      "serviceAccountClientId": "sporthub-payment-client",
+      "realmRoles": ["INTERNAL_SERVICE"]
+    },
+    {
+      "username": "service-account-sporthub-report-client",
+      "enabled": true,
+      "serviceAccountClientId": "sporthub-report-client",
+      "realmRoles": ["INTERNAL_SERVICE"]
+    },
+    {
+      "username": "admin@sporthub.local",
+      "email": "admin@sporthub.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "SportHub",
+      "lastName": "Admin",
+      "credentials": [
+        { "type": "password", "value": "Admin123!", "temporary": false }
+      ],
+      "realmRoles": ["ADMIN"]
+    },
+    {
+      "username": "receptionist@sporthub.local",
+      "email": "receptionist@sporthub.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Hana",
+      "lastName": "Receptionist",
+      "credentials": [
+        { "type": "password", "value": "Reception123!", "temporary": false }
+      ],
+      "realmRoles": ["RECEPTIONIST"]
+    },
+    {
+      "username": "abebe.premium@sporthub.local",
+      "email": "abebe.premium@sporthub.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Abebe",
+      "lastName": "Tesfaye",
+      "credentials": [
+        { "type": "password", "value": "Member123!", "temporary": false }
+      ],
+      "realmRoles": ["MEMBER"]
+    },
+    {
+      "username": "sara.basic@sporthub.local",
+      "email": "sara.basic@sporthub.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sara",
+      "lastName": "Bekele",
+      "credentials": [
+        { "type": "password", "value": "Member123!", "temporary": false }
+      ],
+      "realmRoles": ["MEMBER"]
+    },
+    {
+      "username": "dawit.standard@sporthub.local",
+      "email": "dawit.standard@sporthub.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Dawit",
+      "lastName": "Alemu",
+      "credentials": [
+        { "type": "password", "value": "Member123!", "temporary": false }
+      ],
+      "realmRoles": ["MEMBER"]
+    }
+  ]
+}

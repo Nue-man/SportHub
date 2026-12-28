@@ -1,0 +1,185 @@
+openapi: 3.1.0
+info:
+  title: SportHub C2 — Membership Lifecycle Management API
+  version: 2.0.0
+  description: >
+    Authoritative owner of membership status, monthly (30-day) periods, start/expiry dates,
+    selected activities, 7-day renewal window, exit requests (separate status), minimal who/when
+    approval/suspension/termination fields, expiry cron, and T-7/T-3/T-0 reminder scheduler.
+    On termination, remaining paid time is forfeited unless refunded manually by an Admin.
+servers:
+  - url: http://localhost:8080/api/v1
+  - url: http://localhost:3002
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      responses:
+        "200": { description: Service is healthy }
+  /applications:
+    post:
+      summary: Submit monthly membership application (validates plan & activity limit via Billing)
+      responses:
+        "201": { description: Created in PENDING_APPROVAL }
+    get:
+      summary: List applications (ADMIN)
+      responses:
+        "200": { description: Application list }
+  /applications/{id}/approve:
+    post:
+      summary: Approve application -> AWAITING_PAYMENT (ADMIN only; records approvedBy & approvedAt)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Approved }
+  /applications/{id}/reject:
+    post:
+      summary: Reject application -> REJECTED (ADMIN only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Rejected }
+  /memberships/{id}:
+    get:
+      summary: Get authoritative membership status & current expiry date
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Membership details (incl. minimal who/when fields) }
+  /memberships/{id}/periods:
+    get:
+      summary: List monthly membership periods (INITIAL, RENEWAL)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Membership periods }
+  /memberships/{id}/suspend:
+    post:
+      summary: Suspend membership with mandatory reason (ADMIN only; records suspendedBy & suspendedAt; clock keeps running)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5 }
+      responses:
+        "200": { description: Suspended }
+  /memberships/{id}/reactivate:
+    post:
+      summary: Approve reactivation (ADMIN only; restores access without moving dates)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Reactivated if unexpired }
+        "409": { description: Expired or terminated }
+  /memberships/{id}/terminate:
+    post:
+      summary: Direct staff termination (ADMIN only, mandatory reason; records terminatedBy & terminatedAt; remaining paid time forfeited unless manually refunded)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5 }
+      responses:
+        "200": { description: Terminated (irreversible) }
+  /exit-requests:
+    post:
+      summary: Submit member exit request -> EXIT_PENDING (MEMBER only; access continues; remaining paid time forfeited upon approval unless manually refunded)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5 }
+      responses:
+        "201": { description: Exit request created }
+    get:
+      summary: List exit requests (ADMIN)
+      responses:
+        "200": { description: Exit request list }
+  /exit-requests/{id}/decision:
+    post:
+      summary: Approve or reject exit request (ADMIN only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT] }
+      responses:
+        "200": { description: Decision applied }
+  /admin/reminders/run:
+    post:
+      summary: Manually trigger T-7 / T-3 / T-0 reminder scan (ADMIN only)
+      responses:
+        "200": { description: Reminder run summary }
+  /internal/memberships/{memberId}/entitlement:
+    get:
+      summary: Check live status & activity entitlement (INTERNAL_SERVICE only)
+      parameters:
+        - { name: memberId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: activity, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Live status & activity allowance }
+        "403": { description: INTERNAL_SERVICE role required }
+  /internal/memberships/{id}/apply-payment:
+    post:
+      summary: Idempotently apply a verified monthly payment (INTERNAL_SERVICE only)
+      description: >
+        Lifecycle fetches authoritative purchase details (incl. selectedActivities) from
+        billing-service. Renewal within 7 days before expiry extends expiryDate by +30d;
+        late renewal starts from payment date (+30d). Suspended renewals stay SUSPENDED.
+        Calls billing-service mark-paid. Returns 503 if Billing is unavailable so caller retries.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentId, invoiceId]
+              properties:
+                paymentId: { type: string, format: uuid }
+                invoiceId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Payment applied (or already applied via idempotency key)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  periodId: { type: string, format: uuid }
+                  status: { type: string }
+        "403": { description: INTERNAL_SERVICE role required }
+        "409": { description: Renewal window not yet open (>7 days before expiry) }
+        "503": { description: Billing unavailable; caller must retry }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

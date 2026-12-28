@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum CallbackSource {
+  WEBHOOK
+  RETURN_VERIFY
+}
+
+enum ActivationStatus {
+  PENDING
+  RETRYING
+  DELIVERED
+  FAILED_NEEDS_RETRY
+}
+
+model Payment {
+  id                 String              @id @default(uuid()) @db.Uuid
+  txRef              String              @unique @map("tx_ref")
+  memberId           String              @map("member_id") @db.Uuid
+  membershipId       String              @map("membership_id") @db.Uuid
+  invoiceId          String              @map("invoice_id") @db.Uuid
+  amount             Decimal             @db.Decimal(12, 2)
+  currency           String              @default("ETB")
+  status             PaymentStatus       @default(PENDING)
+  chapaRef           String?             @map("chapa_ref")
+  checkoutUrl        String?             @map("checkout_url")
+  idempotencyKey     String              @unique @map("idempotency_key")
+  verifiedAt         DateTime?           @map("verified_at")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  callbacks          PaymentCallback[]
+  activationDelivery ActivationDelivery?
+
+  @@index([memberId, createdAt])
+  @@map("payments")
+}
+
+model PaymentCallback {
+  id             String         @id @default(uuid()) @db.Uuid
+  paymentId      String         @map("payment_id") @db.Uuid
+  source         CallbackSource
+  payloadHash    String         @unique @map("payload_hash")
+  signatureValid Boolean        @map("signature_valid")
+  receivedAt     DateTime       @default(now()) @map("received_at")
+  payment        Payment        @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("payment_callbacks")
+}
+
+// Domain-agnostic retry record: stores ONLY payment ID, purchase ref, idempotency key,
+// and retry fields. Fixed 30s delay, max 5 attempts -> FAILED_NEEDS_RETRY.
+// nextRetryAt defaults to NOW() at creation for immediate worker pickup if first call fails.
+model ActivationDelivery {
+  id               String           @id @default(uuid()) @db.Uuid
+  paymentId        String           @unique @map("payment_id") @db.Uuid
+  membershipId     String           @map("membership_id") @db.Uuid
+  invoiceId        String           @map("invoice_id") @db.Uuid
+  idempotencyKey   String           @unique @map("idempotency_key")
+  activationStatus ActivationStatus @default(PENDING) @map("activation_status")
+  attemptCount     Int              @default(0) @map("attempt_count")
+  maxAttempts      Int              @default(5) @map("max_attempts")
+  nextRetryAt      DateTime         @default(now()) @map("next_retry_at")
+  lastAttemptAt    DateTime?        @map("last_attempt_at")
+  lastError        String?          @map("last_error")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  payment          Payment          @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([activationStatus, nextRetryAt])
+  @@map("activation_deliveries")
+}

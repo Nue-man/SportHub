@@ -1,0 +1,78 @@
+openapi: 3.1.0
+info:
+  title: SportHub C4 — Payment Adapter API
+  version: 2.0.0
+  description: >
+    Domain-agnostic Chapa Sandbox adapter with backend verification, signed webhook handling,
+    idempotency, and durable REST activation_deliveries retry worker (next_retry_at initialized
+    to NOW(), fixed 30s delay, max 5 attempts -> FAILED_NEEDS_RETRY) plus one Admin retry button.
+servers:
+  - url: http://localhost:8080/api/v1
+  - url: http://localhost:3004
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      responses:
+        "200": { description: Service is healthy }
+  /payments/initialize:
+    post:
+      summary: Initialize Chapa Sandbox checkout (reads amount from Billing)
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        "201": { description: Checkout URL and txRef returned }
+  /payments/{id}:
+    get:
+      summary: Get payment status and activation status (separate states)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Payment record }
+  /payments/{id}/verify:
+    post:
+      summary: Trigger backend verification against Chapa Sandbox
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Verified payment status + activation delivery state }
+  /payments/tx/{txRef}:
+    get:
+      summary: Lookup payment by txRef
+      parameters:
+        - { name: txRef, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Payment record }
+  /payments/history:
+    get:
+      summary: View payment history (ADMIN all; MEMBER own)
+      responses:
+        "200": { description: Payment history }
+  /payments/webhooks/chapa:
+    post:
+      security: []
+      summary: Signed Chapa Sandbox webhook callback (verifies Chapa-Signature + backend verify)
+      responses:
+        "200": { description: Accepted / idempotent no-op }
+  /admin/activations:
+    get:
+      summary: List durable activation delivery records (ADMIN only)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [PENDING, RETRYING, DELIVERED, FAILED_NEEDS_RETRY] } }
+      responses:
+        "200": { description: Activation delivery list }
+  /admin/activations/{id}/retry:
+    post:
+      summary: Reset attempts and immediately retry activation delivery (ADMIN only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Retry executed }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
