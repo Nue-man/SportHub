@@ -99,4 +99,3 @@ npm run build
 - **Keycloak 26** (Apache 2.0) — Authentication, OIDC, RS256 JWT, RBAC & OAuth2 client credentials
 - **Chapa Sandbox API** — Test-mode Ethiopian payment integration
 - **NestJS** (MIT), **Prisma ORM** (Apache 2.0), **PostgreSQL 16** (PostgreSQL License), **React / Vite / Tailwind CSS** (MIT), **Mailpit** (MIT), **`jose`** (MIT), **`pdfkit`** (MIT), **`exceljs`** (MIT), **`qrcode`** (MIT), **`nodemailer`** (MIT)
-- *Update this section with AI tools used and what they were used for prior to final submission (SWEG5107 Section 10).*
