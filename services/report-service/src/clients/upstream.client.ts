@@ -55,7 +55,7 @@ export class UpstreamClient {
     const base = process.env.MEMBER_SERVICE_URL?.replace(/\/$/, '');
     if (!base) throw new Error('MEMBER_SERVICE_URL not configured');
     return this.extractItems(
-      await this.getJson(`${base}/internal/members?limit=500`, true, correlationId),
+      await this.getJson(`${base}/internal/members?limit=100`, true, correlationId),
     );
   }
 
@@ -63,7 +63,7 @@ export class UpstreamClient {
     const base = process.env.LIFECYCLE_SERVICE_URL?.replace(/\/$/, '');
     if (!base) throw new Error('LIFECYCLE_SERVICE_URL not configured');
     return this.extractItems(
-      await this.getJson(`${base}/internal/memberships?limit=500`, true, correlationId),
+      await this.getJson(`${base}/internal/memberships?limit=100`, true, correlationId),
     );
   }
 
@@ -77,7 +77,7 @@ export class UpstreamClient {
     const base = process.env.BILLING_SERVICE_URL?.replace(/\/$/, '');
     if (!base) throw new Error('BILLING_SERVICE_URL not configured');
     return this.extractItems(
-      await this.getJson(`${base}/internal/invoices?limit=500`, true, correlationId),
+      await this.getJson(`${base}/internal/invoices?limit=100`, true, correlationId),
     );
   }
 
@@ -85,7 +85,7 @@ export class UpstreamClient {
     const base = process.env.PAYMENT_SERVICE_URL?.replace(/\/$/, '');
     if (!base) throw new Error('PAYMENT_SERVICE_URL not configured');
     return this.extractItems(
-      await this.getJson(`${base}/internal/payments?limit=500`, true, correlationId),
+      await this.getJson(`${base}/internal/payments?limit=100`, true, correlationId),
     );
   }
 
