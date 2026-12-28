@@ -2,6 +2,7 @@
   "realm": "sporthub",
   "displayName": "SportHub Multi-Sport Academy & Club",
   "enabled": true,
+  "loginTheme": "sporthub",
   "sslRequired": "external",
   "registrationAllowed": true,
   "loginWithEmailAllowed": true,
