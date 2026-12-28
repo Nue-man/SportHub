@@ -5,16 +5,16 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { RolesGuard } from './auth/roles.guard';
 import { HealthController } from './health.controller';
-import { PrismaService } from './prisma/prisma.service';
+import { LifecycleModule } from './lifecycle/lifecycle.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
+    LifecycleModule,
   ],
   controllers: [HealthController],
   providers: [
-    PrismaService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
