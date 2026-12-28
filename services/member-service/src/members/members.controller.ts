@@ -147,6 +147,13 @@ export class MembersController {
     );
   }
 
+  @Get('internal/members')
+  @Roles(AppRole.INTERNAL_SERVICE)
+  @ApiOperation({ summary: 'List members for reporting (INTERNAL_SERVICE only)' })
+  listInternal(@Query() query: MemberQueryDto) {
+    return this.membersService.listMembers(query);
+  }
+
   @Get('internal/members/:id')
   @Roles(AppRole.INTERNAL_SERVICE)
   @ApiOperation({ summary: 'Internal member existence lookup (INTERNAL_SERVICE only)' })
