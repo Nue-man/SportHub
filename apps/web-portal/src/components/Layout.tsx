@@ -171,7 +171,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <footer className="border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-500 sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <span>SportHub · SWEG5107 · Monthly plans only (30 days) · REST-only</span>
+          <span>SportHub · Monthly plans only (30 days) · REST-only</span>
           <a
             href={MAILPIT_URL}
             target="_blank"
