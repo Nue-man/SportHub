@@ -100,7 +100,7 @@ export function LandingPage() {
         <div className="max-w-2xl space-y-5">
           <span className="inline-flex items-center gap-2 rounded-full border border-sky-300/60 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">
             <span className="h-1.5 w-1.5 rounded-full bg-sky-700" aria-hidden="true" />
-            Multi-Sport Academy &amp; Club · SWEG5107
+            Multi-Sport Academy &amp; Club
           </span>
           <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
             Choose your sports, pay monthly, enter with QR.
