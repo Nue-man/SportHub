@@ -24,7 +24,10 @@ paths:
       responses:
         "201": { description: Created in PENDING_APPROVAL }
     get:
-      summary: List applications (ADMIN)
+      summary: List applications (ADMIN/RECEPTIONIST all; MEMBER scoped to own memberId)
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: memberId, in: query, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Application list }
   /applications/{id}/approve:
@@ -41,6 +44,14 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Rejected }
+  /memberships:
+    get:
+      summary: List memberships (ADMIN/RECEPTIONIST all; MEMBER scoped to own memberId)
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: memberId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Paginated membership list with currentPeriod & expiryDate }
   /memberships/{id}:
     get:
       summary: Get authoritative membership status & current expiry date
@@ -110,7 +121,10 @@ paths:
       responses:
         "201": { description: Exit request created }
     get:
-      summary: List exit requests (ADMIN)
+      summary: List exit requests (ADMIN all; MEMBER scoped to own membershipId)
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: membershipId, in: query, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Exit request list }
   /exit-requests/{id}/decision:
@@ -134,6 +148,20 @@ paths:
       summary: Manually trigger T-7 / T-3 / T-0 reminder scan (ADMIN only)
       responses:
         "200": { description: Reminder run summary }
+  /internal/memberships:
+    get:
+      summary: List memberships for reporting (INTERNAL_SERVICE only)
+      responses:
+        "200": { description: Paginated memberships }
+        "403": { description: INTERNAL_SERVICE role required }
+  /internal/memberships/{id}/summary:
+    get:
+      summary: Membership summary for billing renewal-window check (INTERNAL_SERVICE only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Status and expiryDate }
+        "403": { description: INTERNAL_SERVICE role required }
   /internal/memberships/{memberId}/entitlement:
     get:
       summary: Check live status & activity entitlement (INTERNAL_SERVICE only)

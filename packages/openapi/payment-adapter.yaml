@@ -70,6 +70,12 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Retry executed }
+  /internal/payments:
+    get:
+      summary: List payments for reporting (INTERNAL_SERVICE only)
+      responses:
+        "200": { description: Paginated payment history }
+        "403": { description: INTERNAL_SERVICE role required }
 components:
   securitySchemes:
     bearerAuth:
